@@ -53,8 +53,10 @@ map** and your **card piles** live on the lower touchscreen.
 - **Fewer combat stutters**: combat code compiled while loading, effects
   pre-warmed per room and reused within it, assets preloaded, and compiled
   shaders kept between sessions.
-- **Native code**. The launcher compiles the game on your handheld before
-  you play. A full build takes about half a minute on the Thor.
+- **CoreCLR 11** runs the game by default on v0.114.0 and v0.115.0; other
+  versions use Mono 9, which you can also pick in Settings.
+- **Native code** (Mono only). The launcher compiles the game on your handheld
+  before you play. A full build takes about half a minute on the Thor.
   Later launches reuse the compiled files. You can turn compilation off in Settings.
 
 ## Install
@@ -62,8 +64,8 @@ map** and your **card piles** live on the lower touchscreen.
 1. Install the APK from the
    [releases page](https://github.com/ilhamagustiawan/sts2-dualscreen/releases).
 2. Open **STS2 Dual Screen**, **Sign in to Steam**, then **Download game**.
-3. **Play**. The first launch takes longer: the app compiles the game's code
-   first.
+3. **Play**. The first launch takes longer: the app prepares the game and its
+   shaders first.
 
 ## Bug reports
 
