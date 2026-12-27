@@ -39,6 +39,17 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_PLAYTIME, true)
         set(value) { prefs.edit().putBoolean(KEY_PLAYTIME, value).apply() }
 
+    // Created by the launcher service on the main thread. Sharing a login ID
+    // across installations can evict another handheld before we see its game.
+    val playtimeLoginId: Int
+        get() {
+            val saved = prefs.getInt(KEY_PLAYTIME_LOGIN_ID, 0)
+            if (saved != 0) return saved
+            val id = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+            prefs.edit().putInt(KEY_PLAYTIME_LOGIN_ID, id).apply()
+            return id
+        }
+
     /** When saves last finished syncing, in epoch millis; 0 if never. */
     var lastSyncAt: Long
         get() = prefs.getLong(KEY_LAST_SYNC_AT, 0L)
@@ -251,6 +262,7 @@ class SettingsStore(context: Context) {
         private const val KEY_PAUSE_HIDDEN_PAGES = "pause_hidden_pages"
         private const val KEY_AUTO_PULL = "auto_pull_before_launch"
         private const val KEY_AUTO_PUSH = "auto_push_after_play"
+        private const val KEY_PLAYTIME_LOGIN_ID = "steam_playtime_login_id"
         private const val KEY_PLAYTIME = "steam_playtime"
         private const val KEY_DUAL_SCREEN = "dual_screen"
         private const val KEY_DUAL_SCREEN_FPS = "dual_screen_fps"

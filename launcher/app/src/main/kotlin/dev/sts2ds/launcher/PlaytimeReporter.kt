@@ -14,12 +14,12 @@ package dev.sts2ds.launcher
 
 import android.content.Context
 import android.os.PowerManager
+import dev.sts2ds.launcher.PlayGate.End
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOffCallback
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.PlayingSessionStateCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,16 +32,9 @@ class PlaytimeReporter(
     private val context: Context,
     private val credentials: TokenStore.Credentials,
 ) {
-    /** Why a session ended by itself. */
-    private enum class End { LOST, TAKEN_OVER }
+    private val loginId = SettingsStore(context).playtimeLoginId
 
     private companion object {
-        /**
-         * Its own login ID: Steam drops the older of two sessions that share
-         * one, and the launcher's other sessions use the default.
-         */
-        const val LOGIN_ID = 0x53545332
-
         /** Time for Steam to say, after the sign-in, that another device is playing. */
         const val SETTLE_MS = 5_000L
 
@@ -86,37 +79,31 @@ class PlaytimeReporter(
         val awake = context.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sts2ds:playtime")
         val session = SteamSession()
+        val gate = PlayGate { session.reportPlaying(DepotFetcher.APP_ID) }
         awake.acquire()
         try {
-            val gate = PlayGate()
-            val end = CompletableDeferred<End>()
             session.subscribe(PlayingSessionStateCallback::class.java) { cb ->
                 val state = if (cb.isPlayingBlocked) PlayGate.State.BLOCKED else PlayGate.State.FREE
-                if (gate.update(state)) {
-                    session.reportPlaying(DepotFetcher.APP_ID)
-                }
+                gate.update(state)
             }
             session.subscribe(LoggedOffCallback::class.java) { cb ->
-                end.complete(if (cb.result in TAKEN_OVER) End.TAKEN_OVER else End.LOST)
+                gate.finish(if (cb.result in TAKEN_OVER) End.TAKEN_OVER else End.LOST)
             }
 
-            runInterruptible(Dispatchers.IO) { session.logOn(credentials, loginId = LOGIN_ID) }
+            runInterruptible(Dispatchers.IO) { session.logOn(credentials, loginId = loginId) }
 
             // Only now: a sign-in may itself disconnect to try another server.
-            session.subscribe(DisconnectedCallback::class.java) { end.complete(End.LOST) }
-            if (session.steamClient.isDisconnected) {
-                return End.LOST
-            }
-
-            delay(SETTLE_MS)
-            if (gate.isOpen) {
-                session.reportPlaying(DepotFetcher.APP_ID)
-            }
-            return end.await()
+            session.subscribe(DisconnectedCallback::class.java) { gate.finish(End.LOST) }
+            if (session.steamClient.isDisconnected) gate.finish(End.LOST)
+            return gate.run(SETTLE_MS)
         } finally {
+            gate.finish(End.LOST)
             withContext(NonCancellable + Dispatchers.IO) {
                 try {
                     session.stopPlaying()
+                } catch (e: Exception) {
+                    // A failed sign-off must not turn a takeover into a retry.
+                    LauncherLog.warn("Playtime sign-off failed: ${e.message}")
                 } finally {
                     session.close()
                     awake.release()

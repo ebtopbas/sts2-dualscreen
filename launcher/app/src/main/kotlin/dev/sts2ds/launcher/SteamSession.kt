@@ -25,7 +25,10 @@
 package dev.sts2ds.launcher
 
 import android.os.Process
+import `in`.dragonbra.javasteam.base.ClientMsgProtobuf
+import `in`.dragonbra.javasteam.enums.EMsg
 import `in`.dragonbra.javasteam.enums.EResult
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverLogin.CMsgClientLogOff
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.GamePlayedInfo
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.License
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSRequest
@@ -48,6 +51,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 
 class SteamSession : Closeable {
     init {
@@ -57,8 +62,9 @@ class SteamSession : Closeable {
         SteamCrypto.install()
     }
 
+    private val connections = SafeConnection.Factory()
     private val client = SteamClient(
-        SteamConfiguration.create { it.withConnectionFactory(SafeConnection.FACTORY) },
+        SteamConfiguration.create { it.withConnectionFactory(connections) },
     )
     private val callbacks = CallbackManager(client)
     private val pumpRunning = AtomicBoolean(true)
@@ -329,13 +335,23 @@ class SteamSession : Closeable {
      * Tells Steam that nothing is running and logs off, then waits for Steam
      * to hang up: closing at once could drop both messages.
      */
-    fun stopPlaying(timeoutMs: Long = 2_000) {
-        if (client.isDisconnected) return
-        val gone = CountDownLatch(1)
-        subscribe(DisconnectedCallback::class.java) { gone.countDown() }.use {
-            notifyPlaying(emptyList())
-            client.getHandler(SteamUser::class.java)?.logOff()
-            gone.await(timeoutMs, TimeUnit.MILLISECONDS)
+    suspend fun stopPlaying(timeoutMs: Long = 2_000) {
+        if (client.isDisconnected || client.steamID == null) return
+        val gone = CompletableDeferred<Unit>()
+        subscribe(DisconnectedCallback::class.java) { gone.complete(Unit) }.use {
+            withTimeoutOrNull(timeoutMs) {
+                connections.sendAndDrain { notifyPlaying(emptyList()) }
+                // SteamUser.logOff() immediately closes the socket. Send its
+                // message directly so Steam can close after reading both frames.
+                if (!client.isDisconnected) {
+                    client.isExpectDisconnection = true
+                    val logOff = ClientMsgProtobuf<CMsgClientLogOff.Builder>(
+                        CMsgClientLogOff::class.java, EMsg.ClientLogOff,
+                    )
+                    client.send(logOff)
+                    gone.await()
+                }
+            }
         }
     }
 

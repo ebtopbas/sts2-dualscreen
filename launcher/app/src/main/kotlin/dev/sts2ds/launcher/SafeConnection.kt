@@ -17,8 +17,13 @@ package dev.sts2ds.launcher
 import `in`.dragonbra.javasteam.networking.steam3.Connection
 import `in`.dragonbra.javasteam.networking.steam3.IConnectionFactory
 import `in`.dragonbra.javasteam.networking.steam3.ProtocolTypes
+import `in`.dragonbra.javasteam.steam.steamclient.configuration.SteamConfiguration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicBoolean
 
 class SafeConnection(private val inner: Connection) : Connection() {
@@ -49,9 +54,26 @@ class SafeConnection(private val inner: Connection) : Connection() {
     override fun getCurrentEndPoint(): InetSocketAddress? = inner.currentEndPoint
     override fun getProtocolTypes(): ProtocolTypes = inner.protocolTypes
 
-    companion object {
-        val FACTORY = IConnectionFactory { config, protocols ->
-            IConnectionFactory.DEFAULT.createConnection(config, protocols)?.let(::SafeConnection)
+    class Factory : IConnectionFactory {
+        @Volatile private var writer: Job? = null
+
+        override fun createConnection(
+            config: SteamConfiguration,
+            protocols: EnumSet<ProtocolTypes>,
+        ): Connection? {
+            val inner = IConnectionFactory.DEFAULT.createConnection(config, protocols) ?: return null
+            writer = (inner as? CoroutineScope)?.coroutineContext?.get(Job)
+            return SafeConnection(inner)
         }
+
+        suspend fun sendAndDrain(send: () -> Unit) = drainSend(writer, send)
     }
+}
+
+// JavaSteam 1.8.0 WebSocketConnection.send launches a child for each frame.
+// Wait for that enqueue, excluding the long-running receive loop.
+internal suspend fun drainSend(writer: Job?, send: () -> Unit) {
+    val existing = writer?.children?.toSet().orEmpty()
+    send()
+    writer?.children?.filterNot { it in existing }?.toList()?.joinAll()
 }

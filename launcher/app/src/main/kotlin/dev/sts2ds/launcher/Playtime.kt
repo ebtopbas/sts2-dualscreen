@@ -3,29 +3,45 @@
 
 package dev.sts2ds.launcher
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+
 /**
  * Whether this session may tell Steam the game is running.
  *
  * Steam allows one playing session per account, so another device's game
  * closes the gate until it stops.
  */
-class PlayGate {
+class PlayGate(private val report: () -> Unit) {
     enum class State { FREE, BLOCKED }
 
+    enum class End { LOST, TAKEN_OVER }
+
+    private val end = CompletableDeferred<End>()
     private var state = State.FREE
+    private var settled = false
 
-    @get:Synchronized
-    val isOpen: Boolean get() = state == State.FREE
-
-    /**
-     * Takes Steam's latest [next] state. True when the gate has just reopened
-     * and the game has to be reported again; a repeated FREE is not that.
-     */
+    // The callback pump and the reporting coroutine share this lock. Once
+    // finish returns, a late FREE cannot race the empty games list.
     @Synchronized
-    fun update(next: State): Boolean {
+    fun finish(reason: End) {
+        end.complete(reason)
+    }
+
+    @Synchronized
+    fun update(next: State) {
         val reopened = state == State.BLOCKED && next == State.FREE
         state = next
-        return reopened
+        if (reopened && settled && !end.isCompleted) report()
+    }
+
+    suspend fun run(settleMs: Long): End {
+        withTimeoutOrNull(settleMs) { end.await() }?.let { return it }
+        synchronized(this) {
+            settled = true
+            if (state == State.FREE && !end.isCompleted) report()
+        }
+        return end.await()
     }
 }
 
