@@ -78,6 +78,12 @@
             android:process=":launcher"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Steam playtime, bound by the game while it is on screen. -->
+        <service
+            android:name="dev.sts2ds.launcher.PlaytimeService"
+            android:exported="false"
+            android:process=":launcher" />
+
         <!-- The game. Class name kept for the compat pack's JavaClassWrapper calls. -->
         <activity
             android:name="com.godot.game.GodotApp"

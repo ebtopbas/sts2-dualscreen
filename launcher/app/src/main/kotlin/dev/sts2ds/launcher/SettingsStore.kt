@@ -34,6 +34,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_PENDING_PUSH, false)
         set(value) { prefs.edit().putBoolean(KEY_PENDING_PUSH, value).apply() }
 
+    /** Count hours on Steam while the game is on screen (PlaytimeService). */
+    var playtime: Boolean
+        get() = prefs.getBoolean(KEY_PLAYTIME, true)
+        set(value) { prefs.edit().putBoolean(KEY_PLAYTIME, value).apply() }
+
     /** When saves last finished syncing, in epoch millis; 0 if never. */
     var lastSyncAt: Long
         get() = prefs.getLong(KEY_LAST_SYNC_AT, 0L)
@@ -246,6 +251,7 @@ class SettingsStore(context: Context) {
         private const val KEY_PAUSE_HIDDEN_PAGES = "pause_hidden_pages"
         private const val KEY_AUTO_PULL = "auto_pull_before_launch"
         private const val KEY_AUTO_PUSH = "auto_push_after_play"
+        private const val KEY_PLAYTIME = "steam_playtime"
         private const val KEY_DUAL_SCREEN = "dual_screen"
         private const val KEY_DUAL_SCREEN_FPS = "dual_screen_fps"
         private const val KEY_DUAL_SCREEN_TAB = "dual_screen_default_tab"

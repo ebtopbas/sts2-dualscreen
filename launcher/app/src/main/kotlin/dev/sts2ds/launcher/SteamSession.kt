@@ -19,11 +19,14 @@
 // We deliberately do not share a single SteamSession across the
 // entire app — each user-initiated action (login, list, push, pull)
 // opens its own short-lived session. That keeps state simple and
-// matches how the .NET launcher does it.
+// matches how the .NET launcher does it. PlaytimeReporter's is the
+// exception: it lasts as long as the game is on screen.
 
 package dev.sts2ds.launcher
 
+import android.os.Process
 import `in`.dragonbra.javasteam.enums.EResult
+import `in`.dragonbra.javasteam.steam.handlers.steamapps.GamePlayedInfo
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.License
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSRequest
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.SteamApps
@@ -38,6 +41,7 @@ import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.configuration.SteamConfiguration
 import `in`.dragonbra.javasteam.types.KeyValue
+import `in`.dragonbra.javasteam.util.Utils
 import `in`.dragonbra.javasteam.util.compat.Consumer
 import java.io.Closeable
 import java.util.concurrent.CountDownLatch
@@ -225,16 +229,20 @@ class SteamSession : Closeable {
      * CM from its internal server list each call, so a fresh
      * disconnect + connect routinely lands us on a different server.
      * We give it a few attempts before giving up.
+     *
+     * [loginId] tells sessions of one account on one device apart; null
+     * leaves JavaSteam's default, made from the local IP address.
      */
     fun logOn(
         credentials: TokenStore.Credentials,
         timeoutSeconds: Long = 20,
         maxAttempts: Int = 3,
+        loginId: Int? = null,
     ) {
         var lastResult: EResult? = null
         for (attempt in 1..maxAttempts) {
             try {
-                logOnOnce(credentials, timeoutSeconds)
+                logOnOnce(credentials, timeoutSeconds, loginId)
                 return
             } catch (t: LogOnRejected) {
                 lastResult = t.result
@@ -268,6 +276,7 @@ class SteamSession : Closeable {
     private fun logOnOnce(
         credentials: TokenStore.Credentials,
         timeoutSeconds: Long,
+        loginId: Int?,
     ) {
         connectAndWait(timeoutSeconds)
 
@@ -293,6 +302,7 @@ class SteamSession : Closeable {
                 username = credentials.accountName
                 accessToken = credentials.refreshToken
                 shouldRememberPassword = true
+                loginID = loginId
             }
             steamUser.logOn(details)
 
@@ -305,6 +315,32 @@ class SteamSession : Closeable {
         } finally {
             onLoggedOn.close()
         }
+    }
+
+    /** Tells Steam that [appId] is running; it counts hours until [stopPlaying]. */
+    fun reportPlaying(appId: Int) {
+        val owner = client.steamID?.accountID?.toInt() ?: 0
+        // Build 0: not looked up.
+        val game = GamePlayedInfo(gameId = appId.toLong(), processId = Process.myPid(), ownerId = owner, gameBuildId = 0)
+        notifyPlaying(listOf(game))
+    }
+
+    /**
+     * Tells Steam that nothing is running and logs off, then waits for Steam
+     * to hang up: closing at once could drop both messages.
+     */
+    fun stopPlaying(timeoutMs: Long = 2_000) {
+        if (client.isDisconnected) return
+        val gone = CountDownLatch(1)
+        subscribe(DisconnectedCallback::class.java) { gone.countDown() }.use {
+            notifyPlaying(emptyList())
+            client.getHandler(SteamUser::class.java)?.logOff()
+            gone.await(timeoutMs, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun notifyPlaying(games: List<GamePlayedInfo>) {
+        client.getHandler(SteamApps::class.java)?.notifyGamesPlayed(games, Utils.getOSType())
     }
 
     fun disconnect() {

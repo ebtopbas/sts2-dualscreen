@@ -25,6 +25,12 @@ DualScreenController ─ Presentation on display 2 ◄─ libsts2ds.so ◄──
 4. **libsts2ds** takes those frames and posts them to the second display's
    surface, and queues its touches back to C#.
 
+While GodotApp is on screen it binds `PlaytimeService` in the launcher's
+process, which tells Steam the game is running so that hours count. The
+binding ends with the game, a crash included. If Steam says another device is
+playing, nothing is reported until that game stops; if another device takes
+over, reporting ends until the game is next opened or brought back.
+
 The lower screen's design: [DUALSCREEN.md](DUALSCREEN.md). Frame costs and
 settings: [PERFORMANCE.md](PERFORMANCE.md). Mono AOT experiment:
 [NATIVE.md](NATIVE.md).

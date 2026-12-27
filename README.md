@@ -43,6 +43,8 @@ map** and your **card piles** live on the lower touchscreen.
   Stable. Downloads resume, and updates fetch only the files that changed.
 - **Steam Cloud saves**: synced before and after you play, with a prompt
   when both sides changed.
+- **Steam playtime**: hours count on Steam while the game is on screen. A game
+  on another device comes first. You can turn it off in Settings.
 - **Local multiplayer**: host, or join by IP address, over the same network.
   Player ID, player limit and mod list are in Settings.
 

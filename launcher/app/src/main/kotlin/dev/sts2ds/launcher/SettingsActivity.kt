@@ -357,6 +357,10 @@ class SettingsActivity : Activity() {
             settings.autoPush = on
             LauncherLog.log("Settings: cloud sync → $on")
         }
+        card.switch(R.string.settings_playtime, R.string.settings_playtime_hint, settings.playtime) { on ->
+            settings.playtime = on
+            LauncherLog.log("Settings: Steam playtime → $on")
+        }
         card.action(R.string.settings_shortcut, R.string.settings_shortcut_hint) { addShortcut() }
     }
 

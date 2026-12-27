@@ -162,6 +162,8 @@
     <string name="settings_reset_done">Reset. The game is prepared again on next launch.</string>
     <string name="settings_cloud_sync">Sync saves with Steam Cloud</string>
     <string name="settings_cloud_sync_hint">Before and after you play. Skipped when offline.</string>
+    <string name="settings_playtime">Count playtime on Steam</string>
+    <string name="settings_playtime_hint">Steam shows you as playing. A game on another device comes first.</string>
     <string name="settings_game_branch">Game version</string>
     <string name="settings_game_branch_hint">Beta has the newest patch. Finish your run before switching.</string>
     <string name="settings_game_branch_busy">A download is running; change this once it finishes.</string>

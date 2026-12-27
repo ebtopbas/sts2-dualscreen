@@ -35,6 +35,7 @@ import dev.sts2ds.launcher.GameRuntime;
 import dev.sts2ds.launcher.GameSettingsFile;
 import dev.sts2ds.launcher.LauncherActivity;
 import dev.sts2ds.launcher.LoadingBar;
+import dev.sts2ds.launcher.PlaytimeLink;
 import dev.sts2ds.launcher.RuntimeHost;
 import dev.sts2ds.launcher.SettingsActivity;
 import dev.sts2ds.launcher.SettingsStore;
@@ -66,6 +67,7 @@ public class GodotApp extends GodotActivity {
     }
 
     private DualScreenController dualScreen;
+    private PlaytimeLink playtime;
     private View bootCover;
     private final Runnable bootCoverTimeout = () -> {
         liftBootCover("timeout");
@@ -115,6 +117,9 @@ public class GodotApp extends GodotActivity {
         if (prepared.getDualScreen()) {
             dualScreen = new DualScreenController(this, refreshRate);
             dualScreen.onCreate();
+        }
+        if (prepared.getPlaytime()) {
+            playtime = new PlaytimeLink(this);
         }
     }
 
@@ -196,6 +201,7 @@ public class GodotApp extends GodotActivity {
     public void onStart() {
         super.onStart();
         if (dualScreen != null) dualScreen.onStart();
+        if (playtime != null) playtime.onStart();
     }
 
     @Override
@@ -243,6 +249,7 @@ public class GodotApp extends GodotActivity {
     @Override
     public void onStop() {
         if (dualScreen != null) dualScreen.onStop();
+        if (playtime != null) playtime.onStop();
         super.onStop();
     }
 
